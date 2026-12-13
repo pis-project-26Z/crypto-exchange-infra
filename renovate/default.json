@@ -1,0 +1,16 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Shared Renovate settings for the crypto-exchange repositories",
+  "extends": ["config:recommended", ":dependencyDashboard", ":semanticCommitsDisabled"],
+  "timezone": "Europe/Warsaw",
+  "schedule": ["before 9am on monday"],
+  "commitMessagePrefix": "[deps]:",
+  "prConcurrentLimit": 5,
+  "packageRules": [
+    {
+      "description": "A major version can need a data migration, so it waits for approval on the Dependency Dashboard",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    }
+  ]
+}

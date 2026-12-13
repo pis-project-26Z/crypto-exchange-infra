@@ -1,2 +1,4 @@
 # Secrets for the platform stack, kept only on the VM
 platform/.env
+.platform-applied
+.platform-failed
