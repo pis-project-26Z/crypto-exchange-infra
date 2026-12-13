@@ -61,6 +61,40 @@ services:
     networks:
       - platform
 
+  # CPU, memory, disk and network of the VM itself
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    container_name: node-exporter
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    networks:
+      - platform
+
+  # CPU, memory and network of every container
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.61.1
+    container_name: cadvisor
+    restart: unless-stopped
+    privileged: true
+    devices:
+      - /dev/kmsg
+    command:
+      - --docker_only=true
+      # Leave out the expensive metrics the dashboards do not use
+      - --disable_metrics=percpu,sched,tcp,udp,hugetlb,referenced_memory,cpu_topology,resctrl,process
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    networks:
+      - platform
+
   grafana:
     image: grafana/grafana:11.6.0
     container_name: grafana

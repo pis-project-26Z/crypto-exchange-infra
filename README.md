@@ -11,7 +11,7 @@ This repository is the only source of truth for the VM: to change what runs ther
 |---|---|---|
 | `platform/` | Jenkins, its build agent, Nexus | hand (see below) |
 | `postgres/` | the app's PostgreSQL; creates the shared `platform` network | Jenkins, on `main` |
-| `monitoring/` | Prometheus, Loki, Alloy, Grafana with Discord alerts | Jenkins, on `main` |
+| `monitoring/` | Prometheus, Loki, Alloy, Grafana with Discord alerts; node-exporter and cAdvisor for the VM and its containers | Jenkins, on `main` |
 | `apps/crypto-exchange/` | backend and frontend; `version.env` holds the running image tag | Jenkins, on `main` |
 
 Everything listens on `127.0.0.1` of the VM only. From your laptop, use an SSH tunnel, for example
@@ -35,6 +35,9 @@ Everything listens on `127.0.0.1` of the VM only. From your laptop, use an SSH t
    with the deploy key `Jenkins: deploy version bumps` (the only actor allowed to skip review).
 3. Jenkins notices the new commit (it scans this repository every minute) and the `Deploy` stage applies all stacks.
    Stacks that did not change are left alone; monitoring restarts only when its own files change.
+
+Every deployment that changes a container is reported on Discord by `scripts/report.sh`: old → new image tags,
+restarted, started and stopped containers, and a link to the build or the GitHub comparison. Failures are always reported.
 
 To roll back, revert the deploy commit. To see what ran when: `git log apps/crypto-exchange/version.env`.
 

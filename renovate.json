@@ -24,6 +24,13 @@
       ],
       "versioning": "regex:^(?<major>\\d+)\\.v[0-9a-f_]+-(?<patch>\\d+)-(?<compatibility>jdk\\d+)$",
       "dependencyDashboardApproval": false
+    },
+    {
+      "description": "The app's images are set by version.env, which the app pipeline updates",
+      "matchFileNames": [
+        "apps/crypto-exchange/compose.yaml"
+      ],
+      "enabled": false
     }
   ]
 }
