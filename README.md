@@ -43,16 +43,23 @@ leaves the app down until it is reverted. The build turns red when that happens.
 
 ## Changing the platform (Jenkins, agent, Nexus)
 
-Jenkins cannot restart itself in the middle of its own build, so `platform/` is applied by hand on the VM,
-from the checkout in `/srv/crypto-exchange-infra`:
+Jenkins cannot restart itself in the middle of its own build, so the VM applies `platform/` itself:
+cron runs `platform/update.sh` every 5 minutes from the checkout in `/srv/crypto-exchange-infra`.
+When `platform/` changed on `main`, it waits until Jenkins has no running or queued builds,
+runs `docker compose up --build`, checks that Jenkins and Nexus answer and reports the result on Discord.
+A version that fails is not retried; push a fix. Log: `~/platform-update.log` on the VM.
 
-```bash
-cd /srv/crypto-exchange-infra && git pull
-docker compose --file platform/compose.yaml up --detach --build
+Cron entry (user `mkielak1`):
+
+```
+*/5 * * * * /srv/crypto-exchange-infra/platform/update.sh >> $HOME/platform-update.log 2>&1
 ```
 
-`platform/.env` (not in git, see `platform/.env.example`) holds the agent's `JENKINS_SECRET` from
-Manage Jenkins → Nodes → docker-agent.
+Image versions are pinned, so nothing changes without a commit. Renovate opens pull requests with new versions
+(`renovate.json`, shared settings in `renovate/default.json`).
+
+`platform/.env` (not in git, see `platform/.env.example`) holds the agent's `JENKINS_SECRET`, the Jenkins API token
+that `update.sh` uses to see running builds, and the Discord webhook.
 
 ## Secrets
 

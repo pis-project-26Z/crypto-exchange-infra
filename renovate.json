@@ -1,0 +1,29 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "local>pis-project-26Z/crypto-exchange-infra//renovate/default"
+  ],
+  "packageRules": [
+    {
+      "description": "Jenkins, its agent and the Docker CLI they copy change together and are applied by platform/update.sh",
+      "matchFileNames": [
+        "platform/**"
+      ],
+      "groupName": "platform"
+    },
+    {
+      "matchFileNames": [
+        "monitoring/**"
+      ],
+      "groupName": "monitoring"
+    },
+    {
+      "description": "Agent tags look like 3386.v353e57a_1b_ea_0-1-jdk21 (remoting build, commit, image build, JDK). Every remoting build counts as major here, so it skips the approval that real majors need",
+      "matchPackageNames": [
+        "jenkins/inbound-agent"
+      ],
+      "versioning": "regex:^(?<major>\\d+)\\.v[0-9a-f_]+-(?<patch>\\d+)-(?<compatibility>jdk\\d+)$",
+      "dependencyDashboardApproval": false
+    }
+  ]
+}
