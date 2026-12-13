@@ -1,0 +1,207 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: crypto-exchange-alerts
+    folder: Crypto Exchange
+    interval: 30s
+    rules:
+      - uid: cryptoexchange-backend-down
+        title: Backend Down
+        condition: C
+        for: 30s
+        noDataState: Alerting
+        execErrState: Alerting
+        labels:
+          severity: critical
+        annotations:
+          summary: Crypto Exchange backend is unreachable
+          description: Prometheus cannot scrape /actuator/prometheus on the backend target for at least 30s.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: up{job="cryptoexchange-backend"}
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              refId: C
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 1
+                  operator:
+                    type: and
+
+      - uid: cryptoexchange-binance-ws-disconnected
+        title: Binance WebSocket Disconnected
+        condition: C
+        for: 30s
+        noDataState: OK
+        execErrState: Alerting
+        labels:
+          severity: critical
+        annotations:
+          summary: Binance market stream is disconnected
+          description: cryptoexchange_binance_ws_connected has been 0 for over 30s. Live prices and 1m candles are not updating.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: cryptoexchange_binance_ws_connected
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              refId: C
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 1
+                  operator:
+                    type: and
+
+      - uid: cryptoexchange-high-http-5xx
+        title: High HTTP 5xx Error Rate
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Alerting
+        labels:
+          severity: warning
+        annotations:
+          summary: Elevated HTTP 5xx error rate on backend
+          description: Backend is returning more than 0.1 HTTP 5xx responses/sec over the last 2 minutes.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: sum(rate(http_server_requests_seconds_count{application="cryptoexchange",status=~"5.."}[2m]))
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              refId: C
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0.1
+                  operator:
+                    type: and
+
+      - uid: cryptoexchange-high-jvm-heap
+        title: High JVM Heap Usage
+        condition: C
+        for: 2m
+        noDataState: OK
+        execErrState: Alerting
+        labels:
+          severity: warning
+        annotations:
+          summary: Backend JVM heap usage above 85%
+          description: Heap utilization has stayed above 85% for 2 minutes.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: sum(jvm_memory_used_bytes{application="cryptoexchange",area="heap"}) / sum(jvm_memory_max_bytes{application="cryptoexchange",area="heap"})
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              refId: C
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0.85
+                  operator:
+                    type: and

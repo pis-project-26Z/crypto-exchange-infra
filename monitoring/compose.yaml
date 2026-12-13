@@ -1,0 +1,107 @@
+name: monitoring
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: prometheus
+    labels:
+      # Changes when any monitoring config file changes, so compose recreates the container to load it
+      config-hash: ${MONITORING_CONFIG_HASH:-unset}
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - platform
+
+  loki:
+    image: grafana/loki:3.4.2
+    container_name: loki
+    labels:
+      # Changes when any monitoring config file changes, so compose recreates the container to load it
+      config-hash: ${MONITORING_CONFIG_HASH:-unset}
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./loki/loki-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    networks:
+      - platform
+
+  alloy:
+    image: grafana/alloy:v1.7.5
+    container_name: alloy
+    labels:
+      # Changes when any monitoring config file changes, so compose recreates the container to load it
+      config-hash: ${MONITORING_CONFIG_HASH:-unset}
+    restart: unless-stopped
+    user: "0:0"
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - loki
+    networks:
+      - platform
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    container_name: grafana
+    labels:
+      # Changes when any monitoring config file changes, so compose recreates the container to load it
+      config-hash: ${MONITORING_CONFIG_HASH:-unset}
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/crypto-exchange-overview.json
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-https://discord.com/api/webhooks/000000000000000000/placeholder-replace-me}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+      - loki
+    networks:
+      - platform
+
+volumes:
+  # The volumes from when monitoring ran from the app repository, so metrics, logs and Grafana keep their history
+  prometheus-data:
+    name: crypto-exchange-monitoring_prometheus-data
+    external: true
+  loki-data:
+    name: crypto-exchange-monitoring_loki-data
+    external: true
+  alloy-data:
+    name: crypto-exchange-monitoring_alloy-data
+    external: true
+  grafana-data:
+    name: crypto-exchange-monitoring_grafana-data
+    external: true
+
+networks:
+  platform:
+    name: platform
+    external: true

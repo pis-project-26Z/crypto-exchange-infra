@@ -1,0 +1,29 @@
+# The app's database. It also creates the `platform` network that the app and monitoring join.
+name: postgres
+
+services:
+  postgres:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cryptoexchange
+      POSTGRES_USER: cryptoexchange
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "cryptoexchange", "-d", "cryptoexchange"]
+      interval: 5s
+      retries: 20
+    networks:
+      - platform
+
+volumes:
+  # The volume from when the database ran with the app, so the data stays
+  postgres-data:
+    name: crypto-exchange_postgres-data
+    external: true
+
+networks:
+  platform:
+    name: platform

@@ -1,0 +1,63 @@
+# Jenkins, its build agent and Nexus. Jenkins cannot redeploy itself, so this stack is updated by hand (see README).
+name: devops
+
+services:
+  jenkins:
+    build: .
+    container_name: jenkins
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+    networks:
+      - devops-net
+
+  jenkins-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    container_name: jenkins-agent
+    restart: unless-stopped
+    group_add:
+      - "110"
+    environment:
+      - JENKINS_URL=http://jenkins:8080
+      - JENKINS_WEB_SOCKET=true
+      - JENKINS_AGENT_NAME=docker-agent
+      - JENKINS_SECRET=${JENKINS_SECRET:?set JENKINS_SECRET in platform/.env}
+      - JENKINS_AGENT_WORKDIR=/var/tmp/jenkins-agent
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/tmp/jenkins-agent:/var/tmp/jenkins-agent
+    networks:
+      - devops-net
+    depends_on:
+      - jenkins
+
+  nexus:
+    image: sonatype/nexus3:latest
+    container_name: nexus
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:8082:8082"
+    environment:
+      - INSTALL4J_ADD_VM_PARAMS=-Xms1g -Xmx2g -XX:MaxDirectMemorySize=2g
+    volumes:
+      - nexus_data:/nexus-data
+    networks:
+      - devops-net
+
+volumes:
+  # The volumes from before this file moved here, so Jenkins and Nexus keep their data
+  jenkins_home:
+    name: devops_jenkins_home
+    external: true
+  nexus_data:
+    name: devops_nexus_data
+    external: true
+
+networks:
+  devops-net:
+    name: devops-net
