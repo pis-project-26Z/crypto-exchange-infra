@@ -14,10 +14,36 @@ set +a
 
 log() { echo "$(date '+%F %T') $*"; }
 
-notify() {
-    log "$1"
-    [ -n "${DISCORD_WEBHOOK_URL:-}" ] || return 0
-    curl -s -o /dev/null -H 'Content-Type: application/json' -d "{\"content\": \"$1\"}" "$DISCORD_WEBHOOK_URL" || true
+REPO_URL=https://github.com/pis-project-26Z/crypto-exchange-infra
+
+# Old → new for the images the platform Dockerfiles build from; compose images are compared by scripts/report.sh
+base_image_changes() {
+    git diff "$1" HEAD -- platform/Dockerfile platform/Dockerfile.agent | awk '
+        /^[-+]/ && !/^(---|\+\+\+)/ {
+            sign = substr($0, 1, 1)
+            n = split(substr($0, 2), word, /[ =]+/)
+            for (i = 2; i <= n; i++) {
+                if ((word[i - 1] != "FROM" && word[i - 1] != "--from") || word[i] !~ /:/) continue
+                repo = word[i]; sub(/:[^:\/]*$/, "", repo)
+                tag = substr(word[i], length(repo) + 2)
+                if (sign == "-") old[repo] = tag; else new[repo] = tag
+            }
+        }
+        END { for (repo in new) if ((repo in old) && old[repo] != new[repo]) print "• " repo ": " old[repo] " → " new[repo] " (base image)" }'
+}
+
+report() {
+    local status=$1 title=$2 link extra
+    extra=$(mktemp)
+    if [ -n "$applied" ]; then
+        link="$REPO_URL/compare/$applied...$target"
+        base_image_changes "$applied" > "$extra"
+        git log --format='↳ %s' "$applied..HEAD" -- platform/ | head -5 >> "$extra"
+    else
+        link="$REPO_URL/commit/$target"
+    fi
+    scripts/report.sh send "$before" "$status" "$title" "$link" "$extra" || true
+    rm -f "$extra"
 }
 
 jenkins_api() {
@@ -47,21 +73,24 @@ if [ "$busy" != 0 ] || [ "$queued" != 0 ]; then
 fi
 
 log "Applying platform at $target"
+before=$(mktemp)
+trap 'rm -f "$before"' EXIT
+scripts/report.sh snapshot devops > "$before"
 if ! docker compose --file platform/compose.yaml up --detach --build --remove-orphans; then
     echo "$target" > .platform-failed
-    notify "Platform update to $target failed: docker compose up. See ~/platform-update.log on the VM."
+    report failed "Platform update ${applied:-(first)} → $target failed: docker compose up (log: ~/platform-update.log on the VM)"
     exit 1
 fi
 
 for attempt in $(seq 1 60); do
     if curl -sf -o /dev/null http://127.0.0.1:8080/login && curl -sf -o /dev/null http://127.0.0.1:8081/service/rest/v1/status; then
         echo "$target" > .platform-applied
-        notify "Platform updated to $target (Jenkins, agent, Nexus)."
+        report ok "Platform updated: ${applied:-(first)} → $target"
         exit 0
     fi
     sleep 5
 done
 
 echo "$target" > .platform-failed
-notify "Platform update to $target: Jenkins or Nexus did not come back within 5 minutes."
+report failed "Platform update ${applied:-(first)} → $target: Jenkins or Nexus did not come back within 5 minutes"
 exit 1

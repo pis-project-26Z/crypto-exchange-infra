@@ -49,6 +49,7 @@ pipeline {
             }
             steps {
                 sh '''
+                    sh scripts/report.sh snapshot > .deploy-before
                     docker compose --file postgres/compose.yaml up --detach --wait
 
                     export MONITORING_CONFIG_HASH=$(find monitoring -type f ! -name compose.yaml | sort | xargs sha256sum | sha256sum | cut -c1-12)
@@ -59,6 +60,15 @@ pipeline {
                     docker compose --file apps/crypto-exchange/compose.yaml --env-file apps/crypto-exchange/version.env pull
                     docker compose --file apps/crypto-exchange/compose.yaml --env-file apps/crypto-exchange/version.env up --detach --wait --wait-timeout 300 --remove-orphans
                 '''
+            }
+            post {
+                // Discord gets what changed: old → new images and restarted containers; nothing when nothing changed
+                success {
+                    sh 'sh scripts/report.sh send .deploy-before ok "Infrastructure deployed at $(echo "$GIT_COMMIT" | cut -c1-7)" "$BUILD_URL"'
+                }
+                failure {
+                    sh 'sh scripts/report.sh send .deploy-before failed "Infrastructure deploy at $(echo "$GIT_COMMIT" | cut -c1-7) failed" "${BUILD_URL}console"'
+                }
             }
         }
     }
