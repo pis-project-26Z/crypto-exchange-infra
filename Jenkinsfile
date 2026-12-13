@@ -25,14 +25,16 @@ pipeline {
             environment {
                 DB_PASSWORD = 'validate-only'
                 JENKINS_SECRET = 'validate-only'
-                IMAGE_TAG = 'validate-only'
             }
             steps {
                 sh '''
                     docker compose --file platform/compose.yaml config --quiet
                     docker compose --file postgres/compose.yaml config --quiet
                     docker compose --file monitoring/compose.yaml config --quiet
-                    docker compose --file apps/crypto-exchange/compose.yaml --env-file apps/crypto-exchange/version.env config --quiet
+                    for env in prod dev; do
+                        docker compose --project-name crypto-exchange-$env --file apps/crypto-exchange/compose.yaml --env-file apps/crypto-exchange/$env.env config --quiet
+                    done
+                    sh -n postgres/ensure-database.sh
                 '''
             }
         }
@@ -43,6 +45,7 @@ pipeline {
             }
             environment {
                 DB_PASSWORD = credentials('crypto-exchange-db-password')
+                DEV_DB_PASSWORD = credentials('crypto-exchange-dev-db-password')
                 GRAFANA_ADMIN_PASSWORD = credentials('crypto-exchange-grafana-password')
                 DISCORD_WEBHOOK_URL = credentials('crypto-exchange-discord-webhook')
                 NEXUS = credentials('nexus-creds')
@@ -51,14 +54,20 @@ pipeline {
                 sh '''
                     sh scripts/report.sh snapshot > .deploy-before
                     docker compose --file postgres/compose.yaml up --detach --wait
+                    sh postgres/ensure-database.sh cryptoexchange cryptoexchange
+                    DB_PASSWORD="$DEV_DB_PASSWORD" sh postgres/ensure-database.sh cryptoexchange_dev cryptoexchange_dev
 
                     export MONITORING_CONFIG_HASH=$(find monitoring -type f ! -name compose.yaml | sort | xargs sha256sum | sha256sum | cut -c1-12)
                     docker compose --file monitoring/compose.yaml pull
                     docker compose --file monitoring/compose.yaml up --detach --remove-orphans
 
                     echo "$NEXUS_PSW" | docker login "$REGISTRY" --username "$NEXUS_USR" --password-stdin
-                    docker compose --file apps/crypto-exchange/compose.yaml --env-file apps/crypto-exchange/version.env pull
-                    docker compose --file apps/crypto-exchange/compose.yaml --env-file apps/crypto-exchange/version.env up --detach --wait --wait-timeout 300 --remove-orphans
+                    for env in prod dev; do
+                        if [ "$env" = dev ]; then export DB_PASSWORD="$DEV_DB_PASSWORD"; fi
+                        app="docker compose --project-name crypto-exchange-$env --file apps/crypto-exchange/compose.yaml --env-file apps/crypto-exchange/$env.env"
+                        $app pull
+                        $app up --detach --wait --wait-timeout 300 --remove-orphans
+                    done
                 '''
             }
             post {

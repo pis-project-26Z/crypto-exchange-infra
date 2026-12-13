@@ -26,7 +26,7 @@
       "dependencyDashboardApproval": false
     },
     {
-      "description": "The app's images are set by version.env, which the app pipeline updates",
+      "description": "The app's images are set by prod.env and dev.env, which the app pipeline updates",
       "matchFileNames": [
         "apps/crypto-exchange/compose.yaml"
       ],

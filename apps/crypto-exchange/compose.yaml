@@ -1,17 +1,22 @@
-# The app. version.env says which image tag runs; the app pipeline updates it after pushing new images.
-name: crypto-exchange
-
+# The app, once per environment:
+#   docker compose --project-name crypto-exchange-<env> --file apps/crypto-exchange/compose.yaml --env-file apps/crypto-exchange/<env>.env
+# <env>.env says which version runs there; the app pipeline updates IMAGE_TAG in it.
 services:
   backend:
     image: ${REGISTRY:-127.0.0.1:8082}/crypto-exchange/backend:${IMAGE_TAG:?IMAGE_TAG is required}
     restart: unless-stopped
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cryptoexchange
-      SPRING_DATASOURCE_USERNAME: cryptoexchange
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?SPRING_PROFILES_ACTIVE is required}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:?DB_NAME is required}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:?DB_USER is required}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
     networks:
-      - platform
+      default:
+      # Both environments share this network with Postgres and Prometheus, so each backend gets its own name there
+      platform:
+        aliases:
+          - backend-${APP_ENV:?APP_ENV is required}
     healthcheck:
       # The JRE image has no curl, so check that the port accepts connections
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
@@ -22,12 +27,13 @@ services:
     image: ${REGISTRY:-127.0.0.1:8082}/crypto-exchange/frontend:${IMAGE_TAG:?IMAGE_TAG is required}
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8090:8080"
+      - "127.0.0.1:${PORT:?PORT is required}:8080"
     depends_on:
       backend:
         condition: service_healthy
+    # Only on the environment's own network, so `backend` is always this environment's backend
     networks:
-      - platform
+      - default
 
 networks:
   platform:

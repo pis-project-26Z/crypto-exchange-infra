@@ -6,9 +6,14 @@ scrape_configs:
   - job_name: cryptoexchange-backend
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["backend:8080"]
+      - targets: ["backend-prod:8080"]
         labels:
           application: cryptoexchange
+          env: prod
+      - targets: ["backend-dev:8080"]
+        labels:
+          application: cryptoexchange
+          env: dev
 
   - job_name: prometheus
     static_configs:
