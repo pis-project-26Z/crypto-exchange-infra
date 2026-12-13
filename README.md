@@ -58,6 +58,9 @@ Cron entry (user `mkielak1`):
 */5 * * * * /srv/crypto-exchange-infra/platform/update.sh >> $HOME/platform-update.log 2>&1
 ```
 
+Plugins that Jenkins needs on top of those already in its volume are listed in `platform/plugins.txt`
+and installed into the image; Jenkins copies them into `jenkins_home` only when they are missing there.
+
 Image versions are pinned, so nothing changes without a commit. Renovate opens pull requests with new versions
 (`renovate.json`, shared settings in `renovate/default.json`).
 

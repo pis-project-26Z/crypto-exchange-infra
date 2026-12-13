@@ -1,0 +1,2 @@
+# Plugins the platform needs on top of what is already installed in the jenkins_home volume
+basic-branch-build-strategies:317.v85b_331d6cc42
