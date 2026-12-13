@@ -66,7 +66,11 @@ fi
 
 # Restarting Jenkins or its agent kills running builds, so wait until it is idle
 busy=$(jenkins_api computer | python3 -c 'import json,sys; print(json.load(sys.stdin)["busyExecutors"])')
-queued=$(jenkins_api queue | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["items"]))')
+# Repository scans run every minute, right when cron starts; they are not builds, so they do not count
+queued=$(jenkins_api queue | python3 -c '
+import json, sys
+items = json.load(sys.stdin)["items"]
+print(sum(1 for i in items if not i["task"]["_class"].endswith(("MultiBranchProject", "OrganizationFolder"))))')
 if [ "$busy" != 0 ] || [ "$queued" != 0 ]; then
     log "Jenkins is busy ($busy running, $queued queued), trying again later"
     exit 0
