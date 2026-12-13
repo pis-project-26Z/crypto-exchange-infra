@@ -1,0 +1,35 @@
+# The app. version.env says which image tag runs; the app pipeline updates it after pushing new images.
+name: crypto-exchange
+
+services:
+  backend:
+    image: ${REGISTRY:-127.0.0.1:8082}/crypto-exchange/backend:${IMAGE_TAG:?IMAGE_TAG is required}
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cryptoexchange
+      SPRING_DATASOURCE_USERNAME: cryptoexchange
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+    networks:
+      - platform
+    healthcheck:
+      # The JRE image has no curl, so check that the port accepts connections
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 5s
+      retries: 30
+
+  frontend:
+    image: ${REGISTRY:-127.0.0.1:8082}/crypto-exchange/frontend:${IMAGE_TAG:?IMAGE_TAG is required}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - platform
+
+networks:
+  platform:
+    name: platform
+    external: true
