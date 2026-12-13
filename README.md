@@ -52,7 +52,7 @@ docker compose --file platform/compose.yaml up --detach --build
 ```
 
 `platform/.env` (not in git, see `platform/.env.example`) holds the agent's `JENKINS_SECRET` from
-Manage Jenkins → Nodes → docker-agent.
+Manage Jenkins → Nodes → pis06-agent.
 
 ## Secrets
 

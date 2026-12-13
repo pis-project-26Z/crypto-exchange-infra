@@ -24,7 +24,7 @@ services:
     environment:
       - JENKINS_URL=http://jenkins:8080
       - JENKINS_WEB_SOCKET=true
-      - JENKINS_AGENT_NAME=docker-agent
+      - JENKINS_AGENT_NAME=pis06-agent
       - JENKINS_SECRET=${JENKINS_SECRET:?set JENKINS_SECRET in platform/.env}
       - JENKINS_AGENT_WORKDIR=/var/tmp/jenkins-agent
     volumes:
