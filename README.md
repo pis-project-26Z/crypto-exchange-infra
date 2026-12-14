@@ -10,7 +10,7 @@ This repository is the only source of truth for the VM: to change what runs ther
 | Folder | What | Deployed by |
 |---|---|---|
 | `platform/` | Jenkins, its build agent, Nexus | hand (see below) |
-| `postgres/` | the app's PostgreSQL; creates the shared `platform` network | Jenkins, on `main` |
+| `postgres/` | the app's PostgreSQL and its encrypted backup sidecar (`pg_dump` + `age` + `rclone`); creates the shared `platform` network | Jenkins, on `main` |
 | `monitoring/` | Prometheus, Loki, Alloy, Grafana with Discord alerts; node-exporter and cAdvisor for the VM and its containers | Jenkins, on `main` |
 | `apps/crypto-exchange/` | backend and frontend, once per environment; `prod.env` and `dev.env` hold each one's version, port and database | Jenkins, on `main` |
 
@@ -71,8 +71,39 @@ Image versions are pinned, so nothing changes without a commit. Renovate opens p
 `platform/.env` (not in git, see `platform/.env.example`) holds the agent's `JENKINS_SECRET`, the Jenkins API token
 that `update.sh` uses to see running builds, and the Discord webhook.
 
+## PostgreSQL Backups & Disaster Recovery (3-2-1)
+
+Production PostgreSQL (`cryptoexchange`) is backed up daily at `03:00 UTC` by the hardened, non-root `postgres-backup` sidecar in `postgres/compose.yaml`:
+
+- **Read-only access:** connects as dedicated role `backup_reader` (`pg_read_all_data` + `CONNECT` only, provisioned by `postgres/ensure-backup-role.sh`) via an ephemeral `0600` `PGPASSFILE` in `tmpfs`.
+- **Zero-knowledge encryption:** `pg_dump -Fc --compress=zstd` writes plaintext strictly to RAM (`/tmp` `tmpfs`), verifies the archive with `pg_restore --list`, encrypts asymmetrically with the `age` **public key** (`age -r`), writes `.dump.age` + `.sha256`, and immediately removes the plaintext dump. The private key **never** touches the VM or Git.
+- **Local retention:** count-based rotation keeps the latest **3 daily** + **1 weekly (Sunday)** encrypted archives on volume `crypto-exchange_postgres-backups`.
+- **Off-site S3 (`rclone copyto`):** when `OFFSITE_S3_BUCKET` and S3 credentials are configured in `crypto-exchange-backup-env`, archives are uploaded append-only (`no_check_bucket=true`, no `delete`/`sync`) to any S3-compatible bucket (Cloudflare R2, Backblaze B2, MinIO). Use a write-only (`PutObject`) token and bucket-side Lifecycle Rules (e.g. 30-day expiry) + optional Object Lock (WORM).
+- **Monitoring & alerts:** `backup.sh` exports atomic Prometheus metrics (`pg_backup_*`) to `node-exporter`'s textfile collector. Grafana monitors `PostgreSQL Backup Failed`, `PostgreSQL Backup Stale (>26h)`, and `PostgreSQL Off-site Backup Failed` (all routed to Discord), and displays backup status in the *VM and containers* dashboard.
+
+### One-time setup (Jenkins Credential `crypto-exchange-backup-env`)
+
+1. Generate an `age` keypair on your own machine (keep `backup-private.key` offline in a password manager):
+   ```bash
+   age-keygen -o backup-private.key
+   ```
+2. Create a Jenkins **Secret file** credential with ID `crypto-exchange-backup-env` using `postgres/backup.env.example` as a template (set a strong `BACKUP_DB_PASSWORD`, paste the `age1...` public key into `AGE_PUBLIC_KEY`, and optionally fill in Cloudflare R2 / Backblaze B2 S3 settings).
+
+### Manual backup & restore drill
+
+```bash
+# Trigger an immediate encrypted backup on the VM:
+docker exec postgres-backup /usr/local/bin/backup.sh
+
+# Safe restore drill into a temporary database (never modifies prod):
+postgres/restore.sh --verify-only --file /path/to/backup.dump.age --key /path/to/backup-private.key
+
+# Full disaster recovery overwrite into prod:
+postgres/restore.sh --file /path/to/backup.dump.age --key /path/to/backup-private.key --database cryptoexchange --confirm-overwrite
+```
+
 ## Secrets
 
 None in this repository. Jenkins credentials used by the pipeline: `crypto-exchange-db-password`,
-`crypto-exchange-grafana-password`, `crypto-exchange-discord-webhook`, `nexus-creds`; the app pipeline uses
-`infra-repo-deploy-key` to push version bumps.
+`crypto-exchange-dev-db-password`, `crypto-exchange-backup-env`, `crypto-exchange-grafana-password`,
+`crypto-exchange-discord-webhook`, `nexus-creds`; the app pipeline uses `infra-repo-deploy-key` to push version bumps.
