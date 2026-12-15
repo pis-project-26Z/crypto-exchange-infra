@@ -35,6 +35,11 @@ pipeline {
                         docker compose --project-name crypto-exchange-$env --file apps/crypto-exchange/compose.yaml --env-file apps/crypto-exchange/$env.env config --quiet
                     done
                     sh -n postgres/ensure-database.sh
+                    sh -n postgres/ensure-backup-role.sh
+                    if command -v bash >/dev/null 2>&1; then
+                        bash -n postgres/backup.sh
+                        bash -n postgres/restore.sh
+                    fi
                 '''
             }
         }
@@ -46,6 +51,7 @@ pipeline {
             environment {
                 DB_PASSWORD = credentials('crypto-exchange-db-password')
                 DEV_DB_PASSWORD = credentials('crypto-exchange-dev-db-password')
+                BACKUP_ENV_FILE = credentials('crypto-exchange-backup-env')
                 GRAFANA_ADMIN_PASSWORD = credentials('crypto-exchange-grafana-password')
                 DISCORD_WEBHOOK_URL = credentials('crypto-exchange-discord-webhook')
                 NEXUS = credentials('nexus-creds')
@@ -53,9 +59,14 @@ pipeline {
             steps {
                 sh '''
                     sh scripts/report.sh snapshot > .deploy-before
-                    docker compose --file postgres/compose.yaml up --detach --wait
+                    set -a
+                    . "$BACKUP_ENV_FILE"
+                    set +a
+                    docker compose --file postgres/compose.yaml up --detach --build --wait postgres
                     sh postgres/ensure-database.sh cryptoexchange cryptoexchange
                     DB_PASSWORD="$DEV_DB_PASSWORD" sh postgres/ensure-database.sh cryptoexchange_dev cryptoexchange_dev
+                    sh postgres/ensure-backup-role.sh cryptoexchange
+                    docker compose --file postgres/compose.yaml up --detach --build --wait --remove-orphans
 
                     export MONITORING_CONFIG_HASH=$(find monitoring -type f ! -name compose.yaml | sort | xargs sha256sum | sha256sum | cut -c1-12)
                     docker compose --file monitoring/compose.yaml pull

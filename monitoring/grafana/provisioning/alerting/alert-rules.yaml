@@ -355,3 +355,153 @@ groups:
                       - 90
                   operator:
                     type: and
+
+      - uid: postgres-backup-failed
+        title: PostgreSQL Backup Failed
+        condition: C
+        for: 0m
+        noDataState: OK
+        execErrState: Alerting
+        labels:
+          severity: critical
+        annotations:
+          summary: Production PostgreSQL backup failed
+          description: The last encrypted pg_dump run for cryptoexchange failed (pg_backup_success == 0). Check postgres-backup logs in Loki.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: pg_backup_success{database="cryptoexchange"}
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              refId: C
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 1
+                  operator:
+                    type: and
+
+      - uid: postgres-backup-stale
+        title: PostgreSQL Backup Stale
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: Production PostgreSQL backup is older than 26 hours
+          description: No successful encrypted backup for cryptoexchange has completed in the last 26 hours (expected daily at 03:00 UTC).
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: time() - pg_backup_last_success_timestamp_seconds{database="cryptoexchange"}
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              refId: C
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 93600
+                  operator:
+                    type: and
+
+      - uid: postgres-offsite-backup-failed
+        title: PostgreSQL Off-site Backup Failed
+        condition: C
+        for: 0m
+        noDataState: OK
+        execErrState: Alerting
+        labels:
+          severity: warning
+        annotations:
+          summary: Production PostgreSQL off-site S3 upload failed
+          description: Off-site S3 backup upload via rclone failed for cryptoexchange while local backup ran. Check S3 credentials and connectivity.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: pg_backup_offsite_enabled{database="cryptoexchange"} * (1 - pg_backup_offsite_success{database="cryptoexchange"})
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              refId: C
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and

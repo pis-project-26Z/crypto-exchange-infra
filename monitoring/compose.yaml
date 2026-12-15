@@ -61,16 +61,18 @@ services:
     networks:
       - platform
 
-  # CPU, memory, disk and network of the VM itself
+  # CPU, memory, disk and network of the VM itself (plus backup textfile metrics)
   node-exporter:
     image: prom/node-exporter:v1.13.1
     container_name: node-exporter
     restart: unless-stopped
     command:
       - --path.rootfs=/host
+      - --collector.textfile.directory=/textfile_collector
     pid: host
     volumes:
       - /:/host:ro,rslave
+      - postgres-backup-metrics:/textfile_collector:ro
     networks:
       - platform
 
@@ -133,6 +135,9 @@ volumes:
     external: true
   grafana-data:
     name: crypto-exchange-monitoring_grafana-data
+    external: true
+  postgres-backup-metrics:
+    name: crypto-exchange_postgres-backup-metrics
     external: true
 
 networks:
