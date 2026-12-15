@@ -190,9 +190,9 @@ for db in $BACKUP_DATABASES; do
         if [ "$offsite_enabled" -eq 1 ]; then
             offsite_prefix="${OFFSITE_S3_PREFIX:-postgres}"
             remote_base="offsite:${OFFSITE_S3_BUCKET}/${offsite_prefix}/${db}/${base}.dump.age"
-            if rclone copyto --retries 3 --low-level-retries 5 --no-traverse \
+            if rclone copyto --retries 3 --low-level-retries 5 --no-traverse --no-check-dest \
                     "${daily_dir}/${base}.dump.age" "$remote_base" \
-                && rclone copyto --retries 3 --low-level-retries 5 --no-traverse \
+                && rclone copyto --retries 3 --low-level-retries 5 --no-traverse --no-check-dest \
                     "${daily_dir}/${base}.dump.age.sha256" "${remote_base}.sha256"; then
                 offsite_ok=1
                 log "Off-site upload succeeded for '${db}' -> ${remote_base}"
