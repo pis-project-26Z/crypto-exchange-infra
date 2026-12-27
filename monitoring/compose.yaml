@@ -2,7 +2,7 @@ name: monitoring
 
 services:
   prometheus:
-    image: prom/prometheus:v3.2.1
+    image: prom/prometheus:v3.17.0
     container_name: prometheus
     labels:
       # Changes when any monitoring config file changes, so compose recreates the container to load it
@@ -24,7 +24,7 @@ services:
       - platform
 
   loki:
-    image: grafana/loki:3.4.2
+    image: grafana/loki:3.7.11
     container_name: loki
     labels:
       # Changes when any monitoring config file changes, so compose recreates the container to load it
@@ -40,7 +40,7 @@ services:
       - platform
 
   alloy:
-    image: grafana/alloy:v1.7.5
+    image: grafana/alloy:v1.23.0
     container_name: alloy
     labels:
       # Changes when any monitoring config file changes, so compose recreates the container to load it
@@ -76,7 +76,7 @@ services:
 
   # CPU, memory and network of every container
   cadvisor:
-    image: ghcr.io/google/cadvisor:v0.61.1
+    image: ghcr.io/google/cadvisor:v0.62.0
     container_name: cadvisor
     restart: unless-stopped
     privileged: true
@@ -96,7 +96,7 @@ services:
       - platform
 
   grafana:
-    image: grafana/grafana:11.6.0
+    image: grafana/grafana:11.6.16
     container_name: grafana
     labels:
       # Changes when any monitoring config file changes, so compose recreates the container to load it
